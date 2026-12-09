@@ -56,6 +56,10 @@ Uhrzeit öffnet die Auswahl:
   und du rufst sie an (hellblau).
 - **Pause** – für dich, z. B. Essen oder ein kurzes Gespräch unter Kollegen.
 - **gesperrt** – du bist zu der Zeit nicht da (z. B. kommst später).
+- **mit nächster zusammenlegen** – aus dieser und der folgenden Uhrzeit wird ein Doppeltermin
+  (z. B. 30 statt 15 Minuten). Wählbar „nur Wunschgespräche“ (buchen können nur Eltern, die du unter
+  „Mit diesen Eltern möchte ich unbedingt sprechen“ angehakt hast) oder „für alle“. „frei“ trennt
+  ihn wieder, solange er nicht gebucht ist (violett).
 - **Reserve** – wird erst buchbar, wenn alle deine freien Termine vergeben sind. Wird danach ein
   Termin wieder frei, schließt die Reserve wieder; dort schon Gebuchtes bleibt.
 

@@ -136,7 +136,7 @@
                         <tr>
                             @if ($vorschau)<td></td>@endif
                             <td class="zeit">{{ $z['von'] }}–{{ $z['bis'] }}</td>
-                            <td class="frei" colspan="3">frei{{ ($z['status'] ?? '') === 'telefon' ? ' · Telefon' : '' }} @if (($z['anzahl'] ?? 1) > 1)({{ $z['anzahl'] }} Termine)@endif</td>
+                            <td class="frei" colspan="3">frei{{ ($z['status'] ?? '') === 'telefon' ? ' · Telefon' : '' }}{{ ($z['status'] ?? '') === 'lang' ? ' · Doppeltermin, nur Wunschgespräche' : '' }}{{ ($z['status'] ?? '') === 'lang_alle' ? ' · Doppeltermin' : '' }} @if (($z['anzahl'] ?? 1) > 1)({{ $z['anzahl'] }} Termine)@endif</td>
                             <td class="notiz"></td>
                         </tr>
                     @endif

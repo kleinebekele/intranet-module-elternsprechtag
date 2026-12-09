@@ -16,13 +16,21 @@ use Intranet\Modules\Elternsprechtag\Models\PlanTag;
 class Slots
 {
     /** Markierungen im einheitlichen Raster (Schlüssel = gespeicherter Wert). */
-    public const STATUS = ['frei' => 'frei', 'telefon' => 'Telefon', 'pause' => 'Pause', 'gesperrt' => 'gesperrt', 'backup' => 'Reserve', 'dazu' => 'dazugebucht', 'aus' => 'nicht da'];
+    public const STATUS = ['frei' => 'frei', 'telefon' => 'Telefon', 'pause' => 'Pause', 'gesperrt' => 'gesperrt', 'backup' => 'Reserve', 'dazu' => 'dazugebucht', 'aus' => 'nicht da',
+        'lang' => 'Doppeltermin · nur Wunsch', 'lang_alle' => 'Doppeltermin'];
+
+    /**
+     * Zusammengelegte Termine (Doppeltermin): die erste Uhrzeit trägt „lang" (nur für
+     * Eltern, mit denen die Lehrkraft sprechen möchte) bzw. „lang_alle" (für alle),
+     * die folgende „mit" – sie geht im ersten auf.
+     */
+    public const ZUSAMMEN = ['lang' => 'mit nächster zusammenlegen – nur Wunschgespräche', 'lang_alle' => 'mit nächster zusammenlegen – für alle'];
 
     /** Was die Lehrkraft selbst wählen kann („dazu" entsteht durch Dazubuchen). */
     public const MARKIERBAR = ['frei' => 'frei', 'telefon' => 'Telefon', 'pause' => 'Pause', 'gesperrt' => 'gesperrt', 'backup' => 'Reserve'];
 
     /** Buchbare Status: „frei" vor Ort, „telefon" nur als Telefontermin. */
-    public const BUCHBAR = ['frei', 'telefon'];
+    public const BUCHBAR = ['frei', 'telefon', 'lang', 'lang_alle'];
 
     /**
      * Buchbare Termine eines Tages: „frei" – und „Reserve", sobald alle übrigen
@@ -52,7 +60,8 @@ class Slots
             }
             $vergeben = $plan->termine->where('tag_id', $pt->tag_id)->pluck('von')->all();
             foreach (self::raster($plan, $pt) as $s) {
-                if (in_array($s['status'], self::BUCHBAR, true) && ! in_array($s['von'], $vergeben, true)
+                // Doppeltermine nur für Wunschgespräche zählen nicht – die kann nicht jeder buchen.
+                if (in_array($s['status'], ['frei', 'telefon', 'lang_alle'], true) && ! in_array($s['von'], $vergeben, true)
                     && $pt->tag->datum->copy()->setTimeFromTimeString($s['von'])->isFuture()) {
                     return false;
                 }
@@ -80,7 +89,32 @@ class Slots
             $von = self::minuten($tag->von) ?? 0;
             $bis = self::minuten($tag->bis) ?? 24 * 60;
             $slots = array_map(fn (array $s) => $s + ['status' => self::minuten($s['von']) < $von || self::minuten($s['bis']) > $bis ? 'aus'
-                : (isset(self::MARKIERBAR[$markiert[$s['von']] ?? '']) ? $markiert[$s['von']] : 'frei')], $slots);
+                : (isset(self::MARKIERBAR[$markiert[$s['von']] ?? '']) || isset(self::ZUSAMMEN[$markiert[$s['von']] ?? '']) || ($markiert[$s['von']] ?? '') === 'mit'
+                    ? $markiert[$s['von']] : 'frei')], $slots);
+            // Doppeltermine: die folgende Uhrzeit („mit") geht im ersten auf.
+            $zusammen = [];
+            foreach ($slots as $i => $s) {
+                if ($s['status'] === 'mit') {
+                    $vorher = end($zusammen);
+                    if ($vorher && isset(self::ZUSAMMEN[$vorher['status']]) && $vorher['bis'] === $s['von'] && ! ($vorher['verbunden'] ?? false)) {
+                        $zusammen[array_key_last($zusammen)]['bis'] = $s['bis'];
+                        $zusammen[array_key_last($zusammen)]['verbunden'] = true;
+
+                        continue;
+                    }
+                    $s['status'] = 'frei';
+                }
+                $zusammen[] = $s;
+            }
+            // Ein „lang" ohne Partner (z. B. nach geänderten Zeiten) ist ein normaler freier Termin.
+            $slots = array_map(function (array $s) {
+                if (isset(self::ZUSAMMEN[$s['status']]) && ! ($s['verbunden'] ?? false)) {
+                    $s['status'] = 'frei';
+                }
+                unset($s['verbunden']);
+
+                return $s;
+            }, $zusammen);
         } else {
             $slots = array_map(fn (array $s) => $s + ['status' => 'frei'],
                 self::berechnen($tag->von, $tag->bis, (int) $plan->slot_minuten, (int) $plan->vorbereitung_minuten, $tag->pausenListe()));
@@ -93,7 +127,7 @@ class Slots
                 $a = self::minuten($s['von']);
                 $e = self::minuten($s['bis']);
                 $t = $dazu->first(fn ($d) => self::minuten($d->von) < $e && $a < self::minuten($d->bis));
-                if ($t && in_array($s['status'], ['frei', 'telefon', 'backup'], true)) {
+                if ($t && in_array($s['status'], ['frei', 'telefon', 'backup', 'lang', 'lang_alle'], true)) {
                     $s['status'] = 'dazu';
                     $s['hinweis'] = 'dabei bei '.Namen::anzeige($t->plan?->user?->name).' ('.Namen::anzeige($t->kind?->name).($t->ort() !== '' ? ', Raum '.$t->ort() : '').')';
                 }

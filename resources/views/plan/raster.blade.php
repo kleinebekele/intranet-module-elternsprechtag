@@ -11,12 +11,14 @@
     $raster = \Intranet\Modules\Elternsprechtag\Support\Slots::raster($plan, $pt);
     $termine = $plan->termine->where('tag_id', $t->id)->keyBy('von');
     $stati = \Intranet\Modules\Elternsprechtag\Support\Slots::STATUS;
-    $wahl = \Intranet\Modules\Elternsprechtag\Support\Slots::MARKIERBAR;
+    $wahl = \Intranet\Modules\Elternsprechtag\Support\Slots::MARKIERBAR + \Intranet\Modules\Elternsprechtag\Support\Slots::ZUSAMMEN;
 @endphp
 <div x-show="tage[id].dabei" class="mt-3">
         <p class="text-xs text-gray-500">
             Klick auf eine Uhrzeit: <strong>frei</strong> (buchbar), <strong>Telefon</strong> (nur als Telefontermin buchbar), <strong>Pause</strong>, <strong>gesperrt</strong> (z. B. später da)
-            oder <strong>Reserve</strong> (wird erst buchbar, wenn alle freien Termine vergeben sind). Gebuchte Termine lassen sich hier nicht ändern.
+            oder <strong>Reserve</strong> (wird erst buchbar, wenn alle freien Termine vergeben sind). Mit <strong>zusammenlegen</strong> wird aus
+            einer Uhrzeit und der nächsten ein Doppeltermin – nur für deine Wunschgespräche oder für alle; „frei“ trennt ihn wieder.
+            Gebuchte Termine lassen sich hier nicht ändern.
         </p>
         <div class="mt-2 flex flex-wrap gap-1.5">
             @foreach ($raster as $s)
@@ -37,11 +39,12 @@
                              class="select-none rounded-lg border px-2 py-1 text-xs tabular-nums {{ $darfMarkieren ? 'cursor-pointer' : 'cursor-default' }}"
                              :class="{ 'border-gray-300 bg-white text-gray-800': s === 'frei', 'border-gray-300 bg-gray-200 text-gray-600': s === 'pause',
                                        'border-red-300 bg-red-50 text-red-800': s === 'gesperrt', 'border-amber-300 bg-amber-50 text-amber-900': s === 'backup',
-                                       'border-sky-300 bg-sky-50 text-sky-900': s === 'telefon' }">
-                            {{ $s['von'] }} <span class="font-medium" x-text="@js($stati)[s]"></span>
+                                       'border-sky-300 bg-sky-50 text-sky-900': s === 'telefon',
+                                       'border-indigo-300 bg-violet-50 text-violet-900': s === 'lang' || s === 'lang_alle' }">
+                            {{ $s['von'] }}@if (isset(\Intranet\Modules\Elternsprechtag\Support\Slots::ZUSAMMEN[$s['status']]))–{{ $s['bis'] }}@endif <span class="font-medium" x-text="@js($stati)[s]"></span>
                         </div>
                         @if ($darfMarkieren)
-                            <div x-show="auf" x-cloak class="absolute left-0 top-full z-30 mt-1 w-32 rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
+                            <div x-show="auf" x-cloak class="absolute left-0 top-full z-30 mt-1 w-64 rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
                                 @foreach ($wahl as $wert => $text)
                                     <div role="button" tabindex="0" class="cursor-pointer px-3 py-1 hover:bg-gray-100"
                                          :class="s === @js($wert) && 'font-semibold'"
@@ -49,7 +52,8 @@
                                                  fetch(@js(route('module.elternsprechtag.plan.markieren', $ziel)), { method: 'POST',
                                                      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
                                                      body: JSON.stringify({ tag_id: {{ $t->id }}, von: @js($s['von']), status: @js($wert) }) })
-                                                 .then(r => r.json().then(d => { if (! r.ok) { s = alt; fehler = d.message || 'Nicht gespeichert.'; alert(fehler); } }))
+                                                 .then(r => r.json().then(d => { if (! r.ok) { s = alt; fehler = d.message || 'Nicht gespeichert.'; alert(fehler); }
+                                                     else if (['lang', 'lang_alle'].includes(s) !== ['lang', 'lang_alle'].includes(alt)) { location.reload(); } }))
                                                  .catch(() => { s = alt; alert('Nicht gespeichert.'); })">{{ $text }}</div>
                                 @endforeach
                             </div>

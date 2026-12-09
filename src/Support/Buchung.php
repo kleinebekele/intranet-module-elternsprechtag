@@ -88,7 +88,7 @@ class Buchung
                         'termin' => $termin,
                         'klassenlehrer' => Klassen::istKlassenlehrer($p->user, $z['klassen']),
                         'wunsch' => $wunsch,
-                        'slots' => self::slots($p, $andere),
+                        'slots' => self::nurErlaubte(self::slots($p, $andere), (bool) $wunsch),
                         'ausweichen' => false,
                         'gesperrt' => $nurWunsch && ! $wunsch,
                     ];
@@ -106,6 +106,7 @@ class Buchung
                     $slots = Team::einzelSlots($team, $andere);
                 }
                 $wunsch = $team->map(fn (Plan $p) => $p->wuensche->firstWhere('kind_user_id', $kid))->filter()->first();
+                $slots = self::nurErlaubte($slots, (bool) $wunsch);
                 $lehrer->prepend([
                     'plan' => $team->first(),
                     'team' => $team,
@@ -170,6 +171,8 @@ class Buchung
                     'frei' => $offen && ! $belegt,
                     // Von der Lehrkraft als Telefon angeboten: nur als Telefontermin buchbar.
                     'telefon' => ($s['status'] ?? '') === 'telefon',
+                    // Doppeltermin nur für Eltern, mit denen die Lehrkraft sprechen möchte.
+                    'nur_wunsch' => ($s['status'] ?? '') === 'lang',
                     // Bei der Lehrkraft frei, aber die Familie hat zur selben Zeit schon ein Gespräch.
                     'familie' => $offen && $belegt,
                 ];
@@ -177,6 +180,12 @@ class Buchung
         }
 
         return $liste;
+    }
+
+    /** Doppeltermine „nur Wunschgespräche" fallen für alle anderen Eltern weg. */
+    private static function nurErlaubte(array $slots, bool $wunsch): array
+    {
+        return $wunsch ? $slots : array_values(array_filter($slots, fn (array $s) => ! ($s['nur_wunsch'] ?? false)));
     }
 
     /** @param  list<int>  $kindIds */

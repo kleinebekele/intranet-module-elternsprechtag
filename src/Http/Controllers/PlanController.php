@@ -515,7 +515,7 @@ class PlanController
         $daten = $request->validate([
             'tag_id' => ['required', 'integer'],
             'von' => ['required', 'date_format:H:i'],
-            'status' => ['required', Rule::in(array_keys(Slots::MARKIERBAR))],
+            'status' => ['required', Rule::in(array_merge(array_keys(Slots::MARKIERBAR), array_keys(Slots::ZUSAMMEN)))],
         ]);
         // Plan bzw. Tag gibt es noch nicht (z. B. Handeln als, Tag später angelegt): jetzt anlegen.
         $tag = $sprechtag->tage()->findOrFail((int) $daten['tag_id']);
@@ -540,6 +540,31 @@ class PlanController
         }
 
         $markiert = (array) ($pt->markierungen ?? []);
+        $raster = array_values(Slots::raster($plan, $pt));
+        $i = collect($raster)->search(fn ($s) => $s['von'] === $daten['von']);
+        $jetzt = $raster[$i];
+        $war = isset(Slots::ZUSAMMEN[$jetzt['status']]);
+
+        // Bisher Doppeltermin: die verbundene zweite Uhrzeit freigeben (trennen), außer es bleibt ein Doppeltermin.
+        if ($war && ! isset(Slots::ZUSAMMEN[$daten['status']])) {
+            foreach ($markiert as $von => $wert) {
+                if ($wert === 'mit' && $von > $jetzt['von'] && $von < $jetzt['bis']) {
+                    unset($markiert[$von]);
+                }
+            }
+        }
+
+        if (isset(Slots::ZUSAMMEN[$daten['status']]) && ! $war) {
+            $naechste = $raster[$i + 1] ?? null;
+            if ($naechste === null || $naechste['von'] !== $jetzt['bis'] || in_array($naechste['status'], ['aus', 'dazu', 'lang', 'lang_alle'], true)) {
+                return response()->json(['message' => 'Mit der nächsten Uhrzeit lässt sich dieser Termin nicht zusammenlegen.'], 422);
+            }
+            if (Termin::where(['plan_id' => $plan->id, 'tag_id' => $pt->tag_id, 'von' => $naechste['von']])->exists()) {
+                return response()->json(['message' => 'Die nächste Uhrzeit ist schon gebucht.'], 422);
+            }
+            $markiert[$naechste['von']] = 'mit';
+        }
+
         if ($daten['status'] === 'frei') {
             unset($markiert[$daten['von']]);
         } else {
